@@ -48,9 +48,36 @@ func NewRecipeHandler(c *gin.Context){
 func ListRecipeHandler(c *gin.Context){
 	c.JSON(http.StatusOK,recipes)
 }
+func UpdateRecipeHandler(c *gin.Context){
+	id := c.Param("id")
+	var recipe Recipe
+	if err:= c.ShouldBindJSON(&recipe);err!=nil {
+		c.AbortWithStatusJSON(http.StatusBadRequest,gin.H{
+			"error":err.Error(),
+		})
+		return
+
+	}
+	index := -1
+	for i,recipe := range recipes{
+		if recipe.ID == id {
+			index = i
+			break
+		}
+	}
+	if index==-1 {
+		c.AbortWithStatusJSON(http.StatusNotFound,gin.H{
+			"error":"Recipe not found",
+		})
+		return
+	}
+	recipes[index] = recipe
+	c.JSON(http.StatusOK,recipe)
+}
 
 func main(){
 	router := gin.Default()
+	router.PUT("/recipes/:id",UpdateRecipeHandler)
 	router.POST("/recipes",NewRecipeHandler)
 	router.GET("/recipes",ListRecipeHandler)
 	router.Run()
