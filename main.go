@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"net/http"
 	"os"
+	"slices"
 	"time"
 
 	"github.com/gin-gonic/gin"
@@ -12,12 +13,12 @@ import (
 )
 
 type Recipe struct {
-	ID 				string    `json:id`
-	Name 			string    `json:name`
-	Tags 			[]string  `json:tags`
-	Ingredients 	[]string  `json:ingredients`
-	instructions 	[]string  `json:instructions`
-	PublishedAt 	time.Time `json:publishedAt`
+	ID 				string    `json:"id"`
+	Name 			string    `json:"name"`
+	Tags 			[]string  `json:"tags"`
+	Ingredients 	[]string  `json:"ingredients"`
+	Instructions 	[]string  `json:"instructions"`
+	PublishedAt 	time.Time `json:"publishedAt"`
 }
 
 var recipes []Recipe
@@ -46,7 +47,7 @@ func NewRecipeHandler(c *gin.Context){
 	c.JSON(http.StatusCreated,recipe)
 }
 
-func ListRecipeHandler(c *gin.Context){
+func ListRecipesHandler(c *gin.Context){
 	c.JSON(http.StatusOK,recipes)
 }
 func UpdateRecipeHandler(c *gin.Context){
@@ -97,12 +98,25 @@ func DeleteRecipeHandler(c *gin.Context){
 	})
 }
 
+func SearchRecipesHandler(c *gin.Context){
+	tag := c.Query("tag")
+	listOfRecipes := make([]Recipe,0)
+	
+	for _,recipe := range recipes {
+		if slices.Contains(recipe.Tags,tag) {
+			listOfRecipes = append(listOfRecipes, recipe)
+		}
+	}
+
+	c.JSON(http.StatusOK,listOfRecipes)
+}
 func main(){
 	router := gin.Default()
 	router.PUT("/recipes/:id",UpdateRecipeHandler)
 	router.DELETE("/recipes/:id",DeleteRecipeHandler)
+	router.GET("/recipes/search",SearchRecipesHandler)
 	router.POST("/recipes",NewRecipeHandler)
-	router.GET("/recipes",ListRecipeHandler)
+	router.GET("/recipes",ListRecipesHandler)
 	router.Run()
 }
 
