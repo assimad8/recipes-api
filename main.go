@@ -2,6 +2,7 @@ package main
 
 import (
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"os"
 	"time"
@@ -75,9 +76,31 @@ func UpdateRecipeHandler(c *gin.Context){
 	c.JSON(http.StatusOK,recipe)
 }
 
+func DeleteRecipeHandler(c *gin.Context){
+	id := c.Param("id")
+	index:= -1
+	for i,recipe := range recipes {
+		if recipe.ID == id {
+			index = i
+			break
+		}
+	}
+	if index==-1 {
+		c.AbortWithStatusJSON(http.StatusNotFound,gin.H{
+			"error":"Recipe not found",
+		})
+		return
+	}
+	recipes = append(recipes[:index],recipes[index+1:]... )
+	c.JSON(http.StatusOK,gin.H{
+		"message":fmt.Sprintf("Recipe with id [%s] has been delete",recipes[index].ID),
+	})
+}
+
 func main(){
 	router := gin.Default()
 	router.PUT("/recipes/:id",UpdateRecipeHandler)
+	router.DELETE("/recipes/:id",DeleteRecipeHandler)
 	router.POST("/recipes",NewRecipeHandler)
 	router.GET("/recipes",ListRecipeHandler)
 	router.Run()
