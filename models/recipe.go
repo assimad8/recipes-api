@@ -1,3 +1,4 @@
+// models/recipe.go
 package models
 
 import (
