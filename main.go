@@ -17,40 +17,58 @@
 package main
 
 import (
-	"encoding/json"
+	"context"
 	"fmt"
+	"log"
 	"net/http"
 	"os"
-	"slices"
 	"time"
 
 	"github.com/gin-gonic/gin"
-	"github.com/rs/xid"
 
+	_ "github.com/assimad8/recipes-api/docs"
+	"github.com/joho/godotenv"
+	swaggerFiles "github.com/swaggo/files"
 	ginSwagger "github.com/swaggo/gin-swagger"
-    swaggerFiles "github.com/swaggo/files"
-    _ "github.com/assimad8/recipes-api/docs"
+	"go.mongodb.org/mongo-driver/bson"
+	"go.mongodb.org/mongo-driver/bson/primitive"
+	"go.mongodb.org/mongo-driver/mongo"
+	"go.mongodb.org/mongo-driver/mongo/options"
+	"go.mongodb.org/mongo-driver/mongo/readpref"
 )
 
 // Recipe represents a recipe object
 type Recipe struct {
-	ID           string    `json:"id" example:"1"`
-	Name         string    `json:"name" example:"Pasta"`
-	Tags         []string  `json:"tags" example:"[italian, easy]"`
-	Ingredients  []string  `json:"ingredients" example:"[tomato, pasta, olive oil]"`
-	Instructions []string  `json:"instructions" example:"[boil pasta, cook sauce]"`
-	PublishedAt  time.Time `json:"publishedAt" example:"2026-01-23T12:34:56Z"`
+	// swagger:ignore
+	ID           string    `json:"id" bson:"_id" example:"1"`
+	Name         string    `json:"name" bson:"name" example:"Pasta"`
+	Tags         []string  `json:"tags" bson:"tags" example:"[italian, easy]"`
+	Ingredients  []string  `json:"ingredients" bson:"ingredients" example:"[tomato, pasta, olive oil]"`
+	Instructions []string  `json:"instructions" bson:"instructions" example:"[boil pasta, cook sauce]"`
+	PublishedAt  time.Time `json:"publishedAt" bson:"publishedAt" example:"2026-01-23T12:34:56Z"`
 }
 
-var recipes []Recipe
+
+var ctx context.Context
+var client *mongo.Client
+var collection *mongo.Collection
 
 func init() {
-	recipes = make([]Recipe, 0)
-	file, _ := os.ReadFile("recipes.json")
-	err := json.Unmarshal([]byte(file), &recipes)
-	if err != nil {
-		panic(err)
+	err := godotenv.Load()
+	if err!=nil {
+		log.Fatal(err)
 	}
+
+	ctx = context.Background()
+	client,err = mongo.Connect(ctx,options.Client().ApplyURI(os.Getenv("MONGO_URI")))
+	if err!=nil {
+		log.Fatalf("Failed to connect to database: %s\n",err.Error())
+	}
+	if err = client.Ping(context.TODO(),readpref.Primary());err!=nil {
+		log.Fatal(err)
+	}
+	log.Println("Connected to MongoDB")
+	collection = client.Database(os.Getenv(       "MONGO_DATABASE")).Collection("recipes")
 }
 
 // NewRecipeHandler godoc
@@ -69,9 +87,15 @@ func NewRecipeHandler(c *gin.Context) {
 		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
 		return
 	}
-	recipe.ID = xid.New().String()
+	recipe.ID = primitive.NewObjectID().Hex()
 	recipe.PublishedAt = time.Now()
-	recipes = append(recipes, recipe)
+	_,err := collection.InsertOne(ctx,recipe)
+	if err!=nil {
+		c.AbortWithStatusJSON(http.StatusInternalServerError,gin.H{
+			"error":"Error while inserting a new recipe",
+		})
+		return
+	} 
 	c.JSON(http.StatusCreated, recipe)
 }
 
@@ -83,6 +107,20 @@ func NewRecipeHandler(c *gin.Context) {
 // @Success 200 {array} Recipe
 // @Router /recipes [get]
 func ListRecipesHandler(c *gin.Context) {
+	cur ,err:= collection.Find(ctx,bson.M{})
+	if err!=nil{
+		c.AbortWithStatusJSON(http.StatusInternalServerError,gin.H{
+			"error":err.Error(),
+		})
+		return
+	}
+	defer cur.Close(ctx)
+	recipes := make([]Recipe,0)
+	for cur.Next(ctx){
+		var recipe Recipe
+		cur.Decode(&recipe)
+		recipes = append(recipes, recipe)
+	}
 	c.JSON(http.StatusOK, recipes)
 }
 
@@ -96,31 +134,65 @@ func ListRecipesHandler(c *gin.Context) {
 // @Param recipe body Recipe true "Updated recipe"
 // @Success 200 {object} Recipe
 // @Failure 400 {object} map[string]string
-// @Failure 404 {object} map[string]string
 // @Router /recipes/{id} [put]
 func UpdateRecipeHandler(c *gin.Context) {
-	id := c.Param("id")
-	var recipe Recipe
-	if err := c.ShouldBindJSON(&recipe); err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
-		return
-	}
+    id := c.Param("id")
 
-	index := -1
-	for i, r := range recipes {
-		if r.ID == id {
-			index = i
-			break
-		}
-	}
-	if index == -1 {
-		c.JSON(http.StatusNotFound, gin.H{"error": "Recipe not found"})
-		return
-	}
+    // Validate ObjectID
+    _, err := primitive.ObjectIDFromHex(id)
+    if err != nil {
+        c.JSON(http.StatusBadRequest, gin.H{
+            "error": "Invalid recipe ID",
+        })
+        return
+    }
 
-	recipes[index] = recipe
-	c.JSON(http.StatusOK, recipe)
+    var recipe Recipe
+    if err := c.ShouldBindJSON(&recipe); err != nil {
+        c.JSON(http.StatusBadRequest, gin.H{
+            "error": err.Error(),
+        })
+        return
+    }
+
+    ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+    defer cancel()
+
+    update := bson.M{
+        "$set": bson.M{
+            "name":         recipe.Name,
+            "instructions": recipe.Instructions,
+            "ingredients":  recipe.Ingredients,
+            "tags":         recipe.Tags,
+            "updatedAt":    time.Now(),
+        },
+    }
+
+    result, err := collection.UpdateOne(
+        ctx,
+        bson.M{"_id": id},
+        update,
+    )
+
+    if err != nil {
+        c.JSON(http.StatusInternalServerError, gin.H{
+            "error": err.Error(),
+        })
+        return
+    }
+
+    if result.MatchedCount == 0 {
+        c.JSON(http.StatusNotFound, gin.H{
+            "error": "Recipe not found",
+        })
+        return
+    }
+
+    c.JSON(http.StatusOK, gin.H{
+        "message": "Recipe has been updated",
+    })
 }
+
 
 // DeleteRecipeHandler godoc
 // @Summary Delete a recipe
@@ -133,22 +205,40 @@ func UpdateRecipeHandler(c *gin.Context) {
 // @Router /recipes/{id} [delete]
 func DeleteRecipeHandler(c *gin.Context) {
 	id := c.Param("id")
-	index := -1
-	for i, r := range recipes {
-		if r.ID == id {
-			index = i
-			break
-		}
-	}
-	if index == -1 {
-		c.JSON(http.StatusNotFound, gin.H{"error": "Recipe not found"})
+	// Validate ObjectID
+	_, err := primitive.ObjectIDFromHex(id)
+	if err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{
+			"error": "Invalid recipe ID",
+		})
 		return
 	}
-	recipes = append(recipes[:index], recipes[index+1:]...)
-	c.JSON(http.StatusOK, map[string]string{
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+
+	result, err := collection.DeleteOne(ctx, bson.M{
+		"_id": id,
+	})
+
+	if err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{
+			"error": err.Error(),
+		})
+		return
+	}
+
+	if result.DeletedCount == 0 {
+		c.JSON(http.StatusNotFound, gin.H{
+			"error": "Recipe not found",
+		})
+		return
+	}
+
+	c.JSON(http.StatusOK, gin.H{
 		"message": fmt.Sprintf("Recipe with id [%s] has been deleted", id),
 	})
 }
+
 
 // SearchRecipesHandler godoc
 // @Summary Search recipes by tag
@@ -160,14 +250,39 @@ func DeleteRecipeHandler(c *gin.Context) {
 // @Router /recipes/search [get]
 func SearchRecipesHandler(c *gin.Context) {
 	tag := c.Query("tag")
-	listOfRecipes := make([]Recipe, 0)
-	for _, r := range recipes {
-		if slices.Contains(r.Tags, tag) {
-			listOfRecipes = append(listOfRecipes, r)
-		}
+
+	if tag == "" {
+		c.JSON(http.StatusBadRequest, gin.H{
+			"error": "tag query parameter is required",
+		})
+		return
 	}
-	c.JSON(http.StatusOK, listOfRecipes)
+
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+
+	cursor, err := collection.Find(ctx, bson.M{
+		"tags": tag,
+	})
+	if err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{
+			"error": err.Error(),
+		})
+		return
+	}
+	defer cursor.Close(ctx)
+
+	var recipes []Recipe
+	if err := cursor.All(ctx, &recipes); err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{
+			"error": err.Error(),
+		})
+		return
+	}
+
+	c.JSON(http.StatusOK, recipes)
 }
+
 
 func main() {
 	router := gin.Default()
