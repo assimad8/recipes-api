@@ -37,8 +37,8 @@ func NewRecipesHandler(ctx context.Context,collection *mongo.Collection,redisCli
 // @Tags recipes
 // @Accept json
 // @Produce json
-// @Param recipe body Recipe true "Recipe to create"
-// @Success 201 {object} Recipe
+// @Param recipe body models.Recipe true "models.Recipe to create"
+// @Success 201 {object} models.Recipe
 // @Failure 400 {object} map[string]string
 // @Router /recipes [post]
 func (handler *RecipesHandler) NewRecipeHandler(c *gin.Context) {
@@ -61,13 +61,54 @@ func (handler *RecipesHandler) NewRecipeHandler(c *gin.Context) {
 	c.JSON(http.StatusCreated, recipe)
 }
 
+// GetRecipeHandler godoc
+// @Summary Get a recipe by ID
+// @Description Get a single recipe by its ID from MongoDB
+// @Tags recipes
+// @Accept json
+// @Produce json
+// @Param id path string true "models.Recipe ID"
+// @Success 200 {object} models.Recipe
+// @Failure 400 {object} map[string]string "Invalid recipe ID"
+// @Failure 404 {object} map[string]string "models.Recipe not found"
+// @Failure 500 {object} map[string]string "Internal server error"
+// @Router /recipes/{id} [get]
+func (handler *RecipesHandler) GetRecipeHandler(c *gin.Context) {
+	id := c.Param("id")
+
+	if id == "" {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "id parameter is required"})
+		return
+	}
+
+	// Convert string id to MongoDB ObjectID
+	objectID, err := primitive.ObjectIDFromHex(id)
+	if err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "invalid recipe id"})
+		return
+	}
+
+	var recipe models.Recipe
+	err = handler.collection.FindOne(handler.ctx, bson.M{"_id": objectID}).Decode(&recipe)
+	if err != nil {
+		if err == mongo.ErrNoDocuments {
+			c.JSON(http.StatusNotFound, gin.H{"error": "recipe not found"})
+			return
+		}
+		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
+		return
+	}
+
+	c.JSON(http.StatusOK, recipe)
+}
+
 
 // ListRecipesHandler godoc
 // @Summary List all recipes
 // @Description Get all recipes
 // @Tags recipes
 // @Produce json
-// @Success 200 {array} Recipe
+// @Success 200 {array} models.Recipe
 // @Router /recipes [get]
 func (handler *RecipesHandler) ListRecipesHandler(c *gin.Context) {
 	val,err := handler.redisClient.Get(handler.ctx,"recipes").Result()
@@ -110,9 +151,9 @@ func (handler *RecipesHandler) ListRecipesHandler(c *gin.Context) {
 // @Tags recipes
 // @Accept json
 // @Produce json
-// @Param id path string true "Recipe ID"
-// @Param recipe body Recipe true "Updated recipe"
-// @Success 200 {object} Recipe
+// @Param id path string true "models.Recipe ID"
+// @Param recipe body models.Recipe true "Updated recipe"
+// @Success 200 {object} models.Recipe
 // @Failure 400 {object} map[string]string
 // @Router /recipes/{id} [put]
 func (handler *RecipesHandler) UpdateRecipeHandler(c *gin.Context) {
@@ -180,7 +221,7 @@ func (handler *RecipesHandler) UpdateRecipeHandler(c *gin.Context) {
 // @Description Delete a recipe by ID
 // @Tags recipes
 // @Produce json
-// @Param id path string true "Recipe ID"
+// @Param id path string true "models.Recipe ID"
 // @Success 200 {object} map[string]string
 // @Failure 404 {object} map[string]string
 // @Router /recipes/{id} [delete]
@@ -228,7 +269,7 @@ func (handler *RecipesHandler) DeleteRecipeHandler(c *gin.Context) {
 // @Tags recipes
 // @Produce json
 // @Param tag query string true "Tag to search"
-// @Success 200 {array} Recipe
+// @Success 200 {array} models.Recipe
 // @Router /recipes/search [get]
 func (handler *RecipesHandler) SearchRecipesHandler(c *gin.Context) {
 	tag := c.Query("tag")
