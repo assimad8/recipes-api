@@ -8,7 +8,8 @@ import (
 	"net/http"
 	"time"
 
-	"github.com/assimad8/recipes-api/models"
+	"github.com/assimad8/recipes-api/internal/config"
+	"github.com/assimad8/recipes-api/internal/models"
 	"github.com/go-redis/redis/v8"
 
 	"github.com/gin-gonic/gin"
@@ -23,11 +24,11 @@ type RecipesHandler struct {
 	redisClient *redis.Client
 }
 
-func NewRecipesHandler(ctx context.Context,collection *mongo.Collection,redisClient *redis.Client) *RecipesHandler {
+func NewRecipesHandler(cfg *config.Config) *RecipesHandler {
 	return &RecipesHandler{
-		collection: collection,
-		ctx: ctx,
-		redisClient:redisClient,
+		ctx: cfg.Context,
+		collection: cfg.RecipesCollection,
+		redisClient:cfg.RedisClient,
 	}
 }
 
