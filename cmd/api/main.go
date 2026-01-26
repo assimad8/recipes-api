@@ -9,9 +9,9 @@ import (
 
 	"github.com/assimad8/recipes-api/internal/config"
 	"github.com/assimad8/recipes-api/internal/database"
+	"github.com/assimad8/recipes-api/internal/middleware"
 	"github.com/assimad8/recipes-api/internal/routes"
 
-	
 	"github.com/joho/godotenv"
 )
 
@@ -63,6 +63,8 @@ func main() {
 		UsersCollection:   usersCollection,
 		RedisClient:      redisClient,
 	}
+
+	middleware.InitAuth0()
 
 	router := routes.Setup(cfg)
 
