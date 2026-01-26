@@ -1,0 +1,212 @@
+basePath: /
+definitions:
+  models.Recipe:
+    properties:
+      id:
+        description: swagger:ignore
+        example: "1"
+        type: string
+      ingredients:
+        example:
+        - '[tomato'
+        - ' pasta'
+        - ' olive oil]'
+        items:
+          type: string
+        type: array
+      instructions:
+        example:
+        - '[boil pasta'
+        - ' cook sauce]'
+        items:
+          type: string
+        type: array
+      name:
+        example: Pasta
+        type: string
+      publishedAt:
+        example: "2026-01-23T12:34:56Z"
+        type: string
+      tags:
+        example:
+        - '[italian'
+        - ' easy]'
+        items:
+          type: string
+        type: array
+    type: object
+host: localhost:8080
+info:
+  contact:
+    email: support@example.com
+    name: API Support
+    url: http://www.example.com/support
+  description: API for managing recipes (create, list, update, delete, search)
+  license:
+    name: MIT
+    url: https://opensource.org/licenses/MIT
+  termsOfService: http://example.com/terms/
+  title: Recipes API
+  version: "1.0"
+paths:
+  /recipes:
+    get:
+      description: Get all recipes
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            items:
+              $ref: '#/definitions/models.Recipe'
+            type: array
+      summary: List all recipes
+      tags:
+      - recipes
+    post:
+      consumes:
+      - application/json
+      description: Create a new recipe and store it
+      parameters:
+      - description: models.Recipe to create
+        in: body
+        name: recipe
+        required: true
+        schema:
+          $ref: '#/definitions/models.Recipe'
+      produces:
+      - application/json
+      responses:
+        "201":
+          description: Created
+          schema:
+            $ref: '#/definitions/models.Recipe'
+        "400":
+          description: Bad Request
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+      summary: Create a new recipe
+      tags:
+      - recipes
+  /recipes/{id}:
+    delete:
+      description: Delete a recipe by ID
+      parameters:
+      - description: models.Recipe ID
+        in: path
+        name: id
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+        "404":
+          description: Not Found
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+      summary: Delete a recipe
+      tags:
+      - recipes
+    get:
+      consumes:
+      - application/json
+      description: Get a single recipe by its ID from MongoDB
+      parameters:
+      - description: models.Recipe ID
+        in: path
+        name: id
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/models.Recipe'
+        "400":
+          description: Invalid recipe ID
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+        "404":
+          description: models.Recipe not found
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+        "500":
+          description: Internal server error
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+      summary: Get a recipe by ID
+      tags:
+      - recipes
+    put:
+      consumes:
+      - application/json
+      description: Update an existing recipe by ID
+      parameters:
+      - description: models.Recipe ID
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: Updated recipe
+        in: body
+        name: recipe
+        required: true
+        schema:
+          $ref: '#/definitions/models.Recipe'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/models.Recipe'
+        "400":
+          description: Bad Request
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+      summary: Update a recipe
+      tags:
+      - recipes
+  /recipes/search:
+    get:
+      description: Get recipes that contain a specific tag
+      parameters:
+      - description: Tag to search
+        in: query
+        name: tag
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            items:
+              $ref: '#/definitions/models.Recipe'
+            type: array
+      summary: Search recipes by tag
+      tags:
+      - recipes
+swagger: "2.0"
