@@ -4,15 +4,15 @@ import (
 	"fmt"
 	"log"
 	"os"
-	
 
 	"github.com/assimad8/recipes-api/internal/config"
 	"github.com/assimad8/recipes-api/internal/handlers"
+	"github.com/assimad8/recipes-api/internal/middleware"
 
-	"github.com/gin-gonic/gin"
+	_ "github.com/assimad8/recipes-api/internal/docs"
 	"github.com/gin-contrib/sessions"
 	redisStore "github.com/gin-contrib/sessions/redis"
-	_ "github.com/assimad8/recipes-api/internal/docs"
+	"github.com/gin-gonic/gin"
 	swaggerFiles "github.com/swaggo/files"
 	ginSwagger "github.com/swaggo/gin-swagger"
 )
@@ -29,7 +29,7 @@ func Setup(cfg *config.Config) *gin.Engine {
 		10,
 		"tcp",
 		fmt.Sprintf("%s:%s", os.Getenv("REDIS_HOST"), os.Getenv("REDIS_PORT")),
-		"",                  // username
+		"",// username
 		os.Getenv("REDIS_PASSWORD"),
 		[]byte(os.Getenv("REDIS_STORE_SECRET")),
 	)
@@ -47,7 +47,7 @@ func Setup(cfg *config.Config) *gin.Engine {
 	}
 
 	protected := router.Group("/")
-	protected.Use(authHandler.AuthMiddleware())
+	protected.Use(middleware.Auth0Middleware())
 	{
 		protected.POST("/signout", authHandler.SignOutHandler)
 		protected.POST("/recipes", recipesHandler.NewRecipeHandler)
