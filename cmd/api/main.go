@@ -68,9 +68,8 @@ func main() {
 
 	router := routes.Setup(cfg)
 
-	
-	log.Println("🚀 Server running on http://localhost:8080")
-	if err := router.Run(); err != nil {
+	log.Println("🚀 Server running on https://localhost:443")
+	if err := router.RunTLS(":443","./certs/cert.pem","./certs/key.pem"); err != nil {
 		log.Fatal(err)
 	}
 }
